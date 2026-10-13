@@ -78,6 +78,7 @@ fun HomeScreen(
     onMembers: () -> Unit,
     onSettings: () -> Unit,
     onBackup: () -> Unit,
+    onJoin: () -> Unit,
 ) {
     val container = appContainer()
     val context = LocalContext.current
@@ -107,6 +108,7 @@ fun HomeScreen(
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text("Import M-Pesa messages or a list") }, onClick = { menuOpen = false; onImport() })
                         DropdownMenuItem(text = { Text("Members groups") }, onClick = { menuOpen = false; onMembers() })
+                        DropdownMenuItem(text = { Text("Join a shared Harambee") }, onClick = { menuOpen = false; onJoin() })
                         DropdownMenuItem(text = { Text("Backup & restore") }, onClick = { menuOpen = false; onBackup() })
                     }
                 },
@@ -240,7 +242,9 @@ private fun CampaignCard(summary: CampaignSummary, onClick: () -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 Text(Money.formatKes(summary.totalCents), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 val details = buildList {
+                    if (c.isDues) add("Dues ${Money.format(c.expectedCents ?: 0)}/${com.harambee.tracker.core.Dues.periodLabel(c.duesPeriod ?: com.harambee.tracker.core.Dues.MONTHLY)}")
                     add("${summary.paidCount} contributions")
+                    if (c.isShared) add("🔗 shared")
                     if (summary.pledgedCents > 0) add("${Money.formatKes(summary.pledgedCents)} pledged")
                     if (summary.todayCount > 0) add("+${Money.format(summary.todayCents)} today")
                 }.joinToString(" · ")

@@ -20,8 +20,8 @@ object CampaignData {
     fun payToLabel(campaign: Campaign, collectors: List<Collector>): String =
         payTo(campaign, collectors).joinToString(" or ") { it.label() }
 
-    fun content(campaign: Campaign, collectors: List<Collector>) =
-        UpdateContent(campaign.intro, payTo(campaign, collectors), campaign.footer, campaign.targetCents)
+    fun content(campaign: Campaign, collectors: List<Collector>, spending: com.harambee.tracker.core.Spending? = null) =
+        UpdateContent(campaign.intro, payTo(campaign, collectors), campaign.footer, campaign.targetCents, spending?.takeIf { it.totalOutCents > 0 })
 
     /**
      * Paid lines and pledges, in list order, for sharing: names follow the Harambee's privacy
@@ -78,6 +78,25 @@ object CampaignData {
                     rows = list,
                 )
             }
+
+    /** Money out of a Harambee: spent, handed over, charges, and a per-category breakdown. */
+    fun spending(expenses: List<com.harambee.tracker.data.Expense>): com.harambee.tracker.core.Spending {
+        if (expenses.isEmpty()) return com.harambee.tracker.core.Spending.NONE
+        fun sum(kind: String) = expenses.filter { it.kind == kind }.sumOf { it.amountCents }
+        val byCategory = expenses.groupBy {
+            when (it.kind) {
+                com.harambee.tracker.data.ExpenseKind.HANDOVER -> "Handed over"
+                com.harambee.tracker.data.ExpenseKind.FEE -> "M-Pesa charges"
+                else -> it.category.ifBlank { "Other" }
+            }
+        }.map { (k, v) -> k to v.sumOf { it.amountCents } }.sortedByDescending { it.second }
+        return com.harambee.tracker.core.Spending(
+            sum(com.harambee.tracker.data.ExpenseKind.EXPENSE),
+            sum(com.harambee.tracker.data.ExpenseKind.HANDOVER),
+            sum(com.harambee.tracker.data.ExpenseKind.FEE),
+            byCategory,
+        )
+    }
 
     /** "This phone" plus any collectors, for the "Received by" picker. */
     fun collectorLabel(campaign: Campaign?, collectors: List<Collector>, id: Long?): String =

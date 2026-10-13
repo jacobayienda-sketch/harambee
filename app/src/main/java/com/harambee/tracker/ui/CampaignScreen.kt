@@ -81,6 +81,8 @@ fun CampaignScreen(
     onDashboard: () -> Unit,
     onPeople: () -> Unit,
     onPublicPage: () -> Unit,
+    onExpenses: () -> Unit,
+    onSharing: () -> Unit,
 ) {
     val repository = appContainer().repository
     val context = LocalContext.current
@@ -98,8 +100,10 @@ fun CampaignScreen(
         Scaffold(topBar = { BackTopBar("", onBack) }) { Spacer(Modifier.padding(it)) }
         return
     }
+    val expenses by repository.expenses(campaignId).collectAsStateWithLifecycle(emptyList())
     val paid = rows.filter { it.contribution.status == Status.COUNTED }
     val total = paid.sumOf { it.contribution.amountCents }
+    val spending = CampaignData.spending(expenses)
     val pledged = rows.filter { it.contribution.status == Status.PLEDGED }.sumOf { it.contribution.amountCents }
     val people = paid.map { it.contribution.contributorKey }.distinct().size
     val numbers = rows.filter { it.contribution.status in Filter.LIST.statuses }
@@ -114,6 +118,8 @@ fun CampaignScreen(
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
                 DropdownMenu(menuOpen, { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Dashboard") }, onClick = { menuOpen = false; onDashboard() })
+                    DropdownMenuItem(text = { Text("Money out (expenses)") }, onClick = { menuOpen = false; onExpenses() })
+                    DropdownMenuItem(text = { Text(if (c.isShared) "Live sharing (on)" else "Live sharing") }, onClick = { menuOpen = false; onSharing() })
                     DropdownMenuItem(text = { Text("Contributors") }, onClick = { menuOpen = false; onPeople() })
                     DropdownMenuItem(text = { Text("Edit Harambee & privacy") }, onClick = { menuOpen = false; onEdit() })
                     DropdownMenuItem(text = { Text("Public page & progress card") }, onClick = { menuOpen = false; onPublicPage() })
@@ -156,6 +162,13 @@ fun CampaignScreen(
                         if (c.payToNumber.isNotBlank()) {
                             Text("Send to: ${c.payToName} ${Phone.pretty(c.payToNumber)}".trim(), style = MaterialTheme.typography.bodySmall)
                         }
+                        if (spending.totalOutCents > 0) {
+                            Text(
+                                "Money out ${Money.formatKes(spending.totalOutCents)} · Cash in hand ${Money.formatKes(spending.balance(total))}",
+                                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        if (c.isShared) Text("🔗 Shared live with the team", style = MaterialTheme.typography.bodySmall)
                         if (!c.isActive) Text("Closed — not collecting new payments", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -175,9 +188,10 @@ fun CampaignScreen(
                 }
             }
             val pledgeCount = rows.count { it.contribution.status == Status.PLEDGED }
-            if (pledgeCount > 0 || c.memberGroup != null) {
+            run {
                 item {
                     Row(Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onExpenses, modifier = Modifier.weight(1f)) { Text("Money out") }
                         if (pledgeCount > 0) OutlinedButton(onClick = onPledges, modifier = Modifier.weight(1f)) { Text(if (pledgeCount == 1) "Remind 1 pledge" else "Remind $pledgeCount pledges") }
                         if (c.memberGroup != null) OutlinedButton(onClick = onMembers, modifier = Modifier.weight(1f)) { Text("Members status") }
                     }

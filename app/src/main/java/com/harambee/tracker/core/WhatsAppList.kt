@@ -93,6 +93,8 @@ data class UpdateOptions(
     val listLimit: Int? = null,
     /** Privacy: list names without amounts (totals are still shown). */
     val showAmounts: Boolean = true,
+    /** Show what was spent / handed over and the cash in hand. */
+    val showSpending: Boolean = true,
 )
 
 data class UpdateContent(
@@ -100,6 +102,8 @@ data class UpdateContent(
     val payTo: List<PayTo>,
     val footer: String,
     val targetCents: Long?,
+    /** Money spent / handed over; shown as "Cash in hand" when present. */
+    val spending: Spending? = null,
 )
 
 /** Produces the text that gets pasted into the WhatsApp group. */
@@ -170,6 +174,8 @@ object WhatsAppUpdateBuilder {
                 if (balance > 0) sb.append("\nBalance: KES ").append(Money.format(balance))
                 else sb.append("\nTarget reached 🎉")
             }
+            val spending = content.spending
+            if (options.showSpending && spending != null && spending.totalOutCents > 0) sb.append("\n").append(spending.lines(paidTotal))
             sb.append("\n")
         }
         val footer = content.footer.trim()

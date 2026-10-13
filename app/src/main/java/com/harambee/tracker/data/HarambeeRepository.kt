@@ -9,6 +9,9 @@ import com.harambee.tracker.core.Phone
 import kotlinx.coroutines.sync.Mutex
 import androidx.room.withTransaction
 import com.harambee.tracker.core.Milestones
+import com.harambee.tracker.core.OutgoingPayment
+import com.harambee.tracker.core.StatementParser
+import com.harambee.tracker.core.StatementRow
 import com.harambee.tracker.core.Money
 import kotlinx.coroutines.sync.withLock
 
@@ -125,6 +128,8 @@ class HarambeeRepository(private val db: HarambeeDatabase) {
         dao.deleteManualContributions(campaign.id)
         dao.detachContributions(campaign.id)
         dao.deleteCampaign(campaign)
+        // Deleting on this phone never deletes the team's shared copy.
+        dao.clearTombstonesFor(campaign.id)
     }
 
     /**
@@ -469,6 +474,7 @@ class HarambeeRepository(private val db: HarambeeDatabase) {
             collectors = dao.allCollectors(),
             members = dao.allMembers(),
             activity = dao.allActivity(),
+            expenses = dao.allExpenses(),
         )
     }
 
@@ -480,16 +486,226 @@ class HarambeeRepository(private val db: HarambeeDatabase) {
         dao.clearAliases()
         dao.clearMembers()
         dao.clearActivity()
+        dao.clearExpenses()
         dao.insertCampaigns(data.campaigns)
+        dao.insertExpenses(data.expenses)
         dao.insertContributions(data.contributions)
         dao.insertAliases(data.aliases)
         dao.insertCollectors(data.collectors)
         dao.insertMembers(data.members)
         dao.insertActivities(data.activity)
+        // A restore or wipe on this phone must not delete anything for the rest of a sharing team.
+        dao.clearTombstones()
         log(null, null, reason.substringBefore(" "), "$reason: ${data.campaigns.size} Harambees, ${data.contributions.size} records")
     }
 
     suspend fun deleteEverything() = restore(BackupData(), "Deleted everything")
+
+    // Money out (expenses, money handed over, M-Pesa charges)
+
+    fun expenses(campaignId: Long) = dao.observeExpenses(campaignId)
+    fun expense(id: Long) = dao.observeExpense(id)
+    suspend fun getExpense(id: Long) = dao.getExpense(id)
+    suspend fun hasExpenseCode(code: String) = dao.findExpenseByCode(code) != null
+
+    sealed interface ExpenseResult {
+        data class Saved(val id: Long) : ExpenseResult
+        data object DuplicateCode : ExpenseResult
+    }
+
+    suspend fun saveExpense(expense: Expense, reason: String = ""): ExpenseResult = locked {
+        val e = expense.copy(mpesaCode = expense.mpesaCode?.trim()?.uppercase()?.ifBlank { null })
+        val desc = "${ExpenseKind.label(e.kind)}: ${e.category.ifBlank { e.description }.ifBlank { e.paidTo }} KES ${Money.format(e.amountCents)}"
+        if (e.id == 0L) {
+            if (e.mpesaCode != null && dao.findExpenseByCode(e.mpesaCode) != null) return@locked ExpenseResult.DuplicateCode
+            val id = dao.insertExpense(e)
+            if (id == -1L) return@locked ExpenseResult.DuplicateCode
+            log(e.campaignId, null, "Money out", desc)
+            ExpenseResult.Saved(id)
+        } else {
+            val old = dao.getExpense(e.id)
+            dao.updateExpense(e)
+            if (old != null && old.amountCents != e.amountCents) {
+                log(e.campaignId, null, "Corrected", "$desc (was ${Money.format(old.amountCents)})" + (reason.trim().takeIf { it.isNotEmpty() }?.let { " — Reason: $it" } ?: ""))
+            } else {
+                log(e.campaignId, null, "Edited", desc)
+            }
+            ExpenseResult.Saved(e.id)
+        }
+    }
+
+    suspend fun deleteExpense(expense: Expense, reason: String = "") = locked {
+        dao.deleteExpense(expense)
+        log(
+            expense.campaignId, null, "Deleted",
+            "${ExpenseKind.label(expense.kind)} KES ${Money.format(expense.amountCents)}" + (reason.trim().takeIf { it.isNotEmpty() }?.let { " — Reason: $it" } ?: ""),
+        )
+    }
+
+    /** Records a payment made from the M-Pesa number, and optionally its transaction cost as an M-Pesa charge. */
+    suspend fun addExpenseFromMpesa(campaignId: Long, payment: OutgoingPayment, kind: String, category: String, description: String, recordFee: Boolean): ExpenseResult {
+        val result = saveExpense(
+            Expense(
+                campaignId = campaignId, kind = kind, category = category, description = description,
+                amountCents = payment.amountCents, paidAt = payment.time ?: System.currentTimeMillis(),
+                paidTo = payment.recipient + (payment.account?.let { " (acc $it)" } ?: ""), mpesaCode = payment.code,
+            ),
+        )
+        if (result is ExpenseResult.Saved && recordFee && payment.costCents > 0) {
+            saveExpense(
+                Expense(
+                    campaignId = campaignId, kind = ExpenseKind.FEE, category = "M-Pesa charges", description = "Charge for ${payment.code}",
+                    amountCents = payment.costCents, paidAt = payment.time ?: System.currentTimeMillis(), paidTo = "Safaricom",
+                ),
+            )
+        }
+        return result
+    }
+
+    // M-Pesa statement
+
+    /** Adds statement payments the app doesn't have yet to the review list, suggested for [campaignId]. */
+    suspend fun addFromStatement(campaignId: Long, rows: List<StatementRow>): Int = locked {
+        var added = 0
+        for (row in rows) {
+            if (dao.findByCode(row.code) != null) continue
+            val (name, phone) = StatementParser.sender(row.details)
+            val id = dao.insertContribution(
+                Contribution(
+                    campaignId = campaignId, mpesaCode = row.code, amountCents = row.amountCents, senderName = name, senderPhone = phone,
+                    contributorKey = Phone.contributorKey(name, phone), receivedAt = row.time, source = Source.MPESA_STATEMENT,
+                    status = Status.PENDING, rawMessage = "From M-Pesa statement: ${row.details}",
+                ),
+            )
+            if (id != -1L) added++
+        }
+        if (added > 0) log(campaignId, null, "Statement import", "$added payments from the M-Pesa statement added for review")
+        added
+    }
+
+    suspend fun appCodes(campaignId: Long): Pair<Set<String>, Set<String>> {
+        val rows = dao.contributionsFor(campaignId)
+        val all = rows.mapNotNull { it.mpesaCode }.toSet()
+        val countedSms = rows.filter { it.status == Status.COUNTED && it.source == Source.MPESA_SMS }.mapNotNull { it.mpesaCode }.toSet()
+        return all to countedSms
+    }
+
+    // Live sharing
+
+    suspend fun sharedCampaigns() = dao.sharedCampaigns()
+
+    /** Everything changed on this phone since the last sync, ready to send. */
+    suspend fun syncPrepare(campaignId: Long, device: String, publicHtml: String?): SyncRequest? = locked {
+        val c = dao.getCampaign(campaignId)?.takeIf { it.isShared } ?: return@locked null
+        val since = c.lastSyncAt ?: 0L
+        // Give every shared row a stable identity first.
+        dao.sharedRowsFor(campaignId).filter { it.remoteId == null }.forEach {
+            dao.updateContribution(it.copy(remoteId = it.mpesaCode?.let { code -> "mpesa:$code" } ?: java.util.UUID.randomUUID().toString()))
+        }
+        dao.expensesFor(campaignId).filter { it.remoteId == null }.forEach {
+            dao.updateExpense(it.copy(remoteId = it.mpesaCode?.let { code -> "out:$code" } ?: java.util.UUID.randomUUID().toString()))
+        }
+        val contributions = dao.contributionsChangedSince(campaignId, since).filter { it.remoteId != null }.map {
+            RemoteContribution(
+                it.remoteId!!, it.mpesaCode, it.amountCents, it.senderName, it.senderPhone, it.listName, it.contributorKey, it.receivedAt,
+                it.source, it.status, it.note, it.anonymous, it.countedAt, it.updatedAt, it.addedBy ?: device,
+            )
+        }
+        val expenses = dao.expensesChangedSince(campaignId, since).filter { it.remoteId != null }.map {
+            RemoteExpense(it.remoteId!!, it.kind, it.category, it.description, it.amountCents, it.paidAt, it.paidTo, it.mpesaCode, it.updatedAt, device)
+        }
+        SyncRequest(
+            cursor = c.syncCursor,
+            device = device,
+            campaign = if (c.isShareOwner) c.toRemoteInfo() else null,
+            contributions = contributions,
+            expenses = expenses,
+            deletions = dao.tombstonesFor(campaignId).map { RemoteDeletion(it.remoteId, it.kind) },
+            publicHtml = publicHtml,
+        )
+    }
+
+    data class SyncOutcome(val newFromOthers: Int, val by: Set<String>)
+
+    /** Applies the team's changes; [startedAt] is when the request was prepared (later local edits go next time). */
+    suspend fun syncApply(campaignId: Long, sent: SyncRequest, response: SyncResponse, startedAt: Long): SyncOutcome = locked {
+        val c = dao.getCampaign(campaignId) ?: return@locked SyncOutcome(0, emptySet())
+        var fresh = 0
+        val by = mutableSetOf<String>()
+        val removed = mutableListOf<String>()
+        for (d in response.deletions) {
+            if (d.kind == "c") dao.findByRemoteId(d.remoteId)?.let { dao.deleteContribution(it); removed += d.remoteId }
+            else dao.findExpenseByRemoteId(d.remoteId)?.let { dao.deleteExpense(it); removed += d.remoteId }
+        }
+        for (r in response.contributions) {
+            val local = dao.findByRemoteId(r.remoteId) ?: r.mpesaCode?.let { dao.findByCode(it) }
+            if (local != null) {
+                if (r.updatedAt <= local.updatedAt && local.remoteId == r.remoteId) continue
+                dao.updateContribution(
+                    local.copy(
+                        remoteId = r.remoteId, mpesaCode = r.mpesaCode ?: local.mpesaCode, amountCents = r.amountCents, senderName = r.senderName,
+                        senderPhone = r.senderPhone, listName = r.listName, contributorKey = r.contributorKey, receivedAt = r.receivedAt,
+                        status = r.status, note = r.note, anonymous = r.anonymous, countedAt = r.countedAt, updatedAt = r.updatedAt,
+                        campaignId = campaignId, addedBy = r.addedBy,
+                    ),
+                )
+            } else {
+                dao.insertContribution(
+                    Contribution(
+                        campaignId = campaignId, mpesaCode = r.mpesaCode, amountCents = r.amountCents, senderName = r.senderName,
+                        senderPhone = r.senderPhone, listName = r.listName, contributorKey = r.contributorKey, receivedAt = r.receivedAt,
+                        source = r.source, status = r.status, note = r.note, anonymous = r.anonymous, countedAt = r.countedAt,
+                        remoteId = r.remoteId, updatedAt = r.updatedAt, addedBy = r.addedBy,
+                    ),
+                )
+                if (r.addedBy != sent.device) {
+                    fresh++
+                    r.addedBy?.let { by += it }
+                }
+            }
+        }
+        for (r in response.expenses) {
+            val local = dao.findExpenseByRemoteId(r.remoteId) ?: r.mpesaCode?.let { dao.findExpenseByCode(it) }
+            if (local != null) {
+                if (r.updatedAt <= local.updatedAt && local.remoteId == r.remoteId) continue
+                dao.updateExpense(
+                    local.copy(
+                        remoteId = r.remoteId, kind = r.kind, category = r.category, description = r.description, amountCents = r.amountCents,
+                        paidAt = r.paidAt, paidTo = r.paidTo, mpesaCode = r.mpesaCode ?: local.mpesaCode, updatedAt = r.updatedAt,
+                    ),
+                )
+            } else {
+                dao.insertExpense(
+                    Expense(
+                        campaignId = campaignId, kind = r.kind, category = r.category, description = r.description, amountCents = r.amountCents,
+                        paidAt = r.paidAt, paidTo = r.paidTo, mpesaCode = r.mpesaCode, remoteId = r.remoteId, updatedAt = r.updatedAt,
+                    ),
+                )
+            }
+        }
+        // Deletions applied from the team and the ones we sent are done; drop their tombstones.
+        dao.deleteTombstones(removed + sent.deletions.map { it.remoteId })
+        val info = response.campaign
+        val updated = if (info != null && !c.isShareOwner) {
+            c.copy(
+                name = info.name, intro = info.intro, targetCents = info.targetCents, payToName = info.payToName, payToNumber = info.payToNumber,
+                footer = info.footer, nameDisplay = info.nameDisplay, showAmounts = info.showAmounts, kind = info.kind,
+                duesPeriod = info.duesPeriod, expectedCents = info.expectedCents, template = info.template,
+            )
+        } else c
+        // Overlap by two seconds so an edit made at the same moment is never skipped (sending it twice is harmless).
+        dao.updateCampaign(updated.copy(syncCursor = response.cursor, lastSyncAt = startedAt - 2_000))
+        if (fresh > 0) log(campaignId, null, "Synced", "$fresh contributions from ${by.joinToString().ifBlank { "the team" }}")
+        SyncOutcome(fresh, by)
+    }
+
+    /** Turns sharing on for a Harambee (organiser) or links a joined one. */
+    suspend fun setSharing(campaignId: Long, shareId: String?, shareKey: String?, publicId: String?) = locked {
+        dao.getCampaign(campaignId)?.let {
+            dao.updateCampaign(it.copy(shareId = shareId, shareKey = shareKey, publicId = publicId, syncCursor = 0, lastSyncAt = if (shareId == null) null else 0))
+            log(campaignId, null, if (shareId == null) "Sharing off" else "Sharing on", if (shareId == null) "Stopped live sharing" else "Live sharing with the team")
+        }
+    }
 
     // Members
 

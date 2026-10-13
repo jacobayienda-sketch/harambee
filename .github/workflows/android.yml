@@ -14,6 +14,11 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sharing server tests
+        run: node --test server/test/*.test.mjs
       - name: Unit tests
         run: ./gradlew testFullDebugUnitTest testPlayDebugUnitTest
       - name: Lint

@@ -75,7 +75,7 @@ fun memberPayments(members: List<Member>, rows: List<ContributionRow>): Map<Long
 )
 
 @Composable
-private fun groupMembers(campaign: Campaign?): List<Member> {
+internal fun groupMembers(campaign: Campaign?): List<Member> {
     val repository = appContainer().repository
     val flow = remember(campaign?.memberGroup) { campaign?.memberGroup?.let { repository.members(it) } ?: flowOf(emptyList()) }
     return flow.collectAsStateWithLifecycle(emptyList()).value
@@ -106,6 +106,7 @@ fun ReportScreen(campaignId: Long, onBack: () -> Unit) {
     val campaign by repository.campaign(campaignId).collectAsStateWithLifecycle(null)
     val rows by repository.contributions(campaignId).collectAsStateWithLifecycle(emptyList())
     val collectors by repository.collectors(campaignId).collectAsStateWithLifecycle(emptyList())
+    val expenses by repository.expenses(campaignId).collectAsStateWithLifecycle(emptyList())
     val members = groupMembers(campaign)
     var combine by remember { mutableStateOf(true) }
     val c = campaign ?: return
@@ -126,6 +127,7 @@ fun ReportScreen(campaignId: Long, onBack: () -> Unit) {
             membersPaid = paidMembers,
             membersTotal = members.size.takeIf { it > 0 },
             footer = c.footer,
+            spending = CampaignData.spending(expenses).takeIf { it.totalOutCents > 0 },
         ),
         combine,
         showAmounts = c.showAmounts,
@@ -201,7 +203,7 @@ fun PledgesScreen(campaignId: Long, onBack: () -> Unit, onOpen: (Long) -> Unit) 
 }
 
 @Composable
-private fun PersonRow(name: String, detail: String, action: String?, onAction: () -> Unit, onClick: (() -> Unit)? = null) {
+internal fun PersonRow(name: String, detail: String, action: String?, onAction: () -> Unit, onClick: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(16.dp, 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -228,6 +230,10 @@ fun MemberStatusScreen(campaignId: Long, onBack: () -> Unit, onEdit: () -> Unit,
     val members = groupMembers(campaign)
     var showPaid by remember { mutableStateOf(false) }
     val c = campaign ?: return
+    if (c.isDues && c.memberGroup != null) {
+        DuesStatus(c, members, rows, CampaignData.payToLabel(c, collectors), template, onBack, onManageMembers)
+        return
+    }
     val paid = memberPayments(members, rows)
     val notYet = members.filter { it.id !in paid }
     val payTo = CampaignData.payToLabel(c, collectors)

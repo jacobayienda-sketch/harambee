@@ -39,6 +39,10 @@ import com.harambee.tracker.ui.PledgesScreen
 import com.harambee.tracker.ui.ReportScreen
 import com.harambee.tracker.ui.SettingsScreen
 import com.harambee.tracker.ui.ActivityScreen
+import com.harambee.tracker.ui.ExpenseEditScreen
+import com.harambee.tracker.ui.ExpensesScreen
+import com.harambee.tracker.ui.JoinScreen
+import com.harambee.tracker.ui.SharingScreen
 import com.harambee.tracker.ui.DashboardScreen
 import com.harambee.tracker.ui.PeopleScreen
 import com.harambee.tracker.ui.PublicPageScreen
@@ -51,6 +55,7 @@ class MainActivity : FragmentActivity() {
     /** A screen requested from outside: a notification tap or text shared into the app. */
     private var request by mutableStateOf<String?>(null)
     private var sharedText = ""
+    private var outgoingText = ""
     private var locked by mutableStateOf(false)
     private var stoppedAt = 0L
     private var prompting = false
@@ -77,7 +82,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             HarambeeTheme {
                 if (locked) LockScreen(onUnlock = ::authenticate)
-                else AppNavigation(start, request, sharedText) { request = null }
+                else AppNavigation(start, request, sharedText, outgoingText) { request = null }
             }
         }
     }
@@ -95,6 +100,7 @@ class MainActivity : FragmentActivity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if (locked) authenticate()
         container.catchUp()
+        container.sync.requestSync()
     }
 
     override fun onStop() {
@@ -135,6 +141,10 @@ class MainActivity : FragmentActivity() {
         intent ?: return
         when {
             intent.action == ACTION_REVIEW -> request = "review"
+            intent.hasExtra(EXTRA_OUTGOING_SMS) -> {
+                outgoingText = intent.getStringExtra(EXTRA_OUTGOING_SMS).orEmpty()
+                request = "expense-edit/${intent.getLongExtra(EXTRA_OUTGOING_CAMPAIGN_ID, 0)}?expenseId=-1&fromSms=true"
+            }
             intent.hasExtra(EXTRA_REVIEW_ID) -> request = "review/${intent.getLongExtra(EXTRA_REVIEW_ID, 0)}"
             intent.hasExtra(EXTRA_SHARE_CAMPAIGN_ID) ->
                 request = "update/${intent.getLongExtra(EXTRA_SHARE_CAMPAIGN_ID, 0)}?format=${intent.getStringExtra(EXTRA_FORMAT).orEmpty()}&contributionId=-1"
@@ -150,11 +160,13 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_SHARE_CAMPAIGN_ID = "share_campaign_id"
         const val ACTION_REVIEW = "com.harambee.tracker.REVIEW"
         const val EXTRA_FORMAT = "update_format"
+        const val EXTRA_OUTGOING_SMS = "outgoing_sms"
+        const val EXTRA_OUTGOING_CAMPAIGN_ID = "outgoing_campaign_id"
     }
 }
 
 @Composable
-private fun AppNavigation(start: String, request: String?, sharedText: String, onRequestHandled: () -> Unit) {
+private fun AppNavigation(start: String, request: String?, sharedText: String, outgoingText: String, onRequestHandled: () -> Unit) {
     val nav = rememberNavController()
     LaunchedEffect(request) {
         if (request != null) {
@@ -184,6 +196,7 @@ private fun AppNavigation(start: String, request: String?, sharedText: String, o
                 onMembers = { nav.navigate("members") },
                 onSettings = { nav.navigate("settings") },
                 onBackup = { nav.navigate("backup") },
+                onJoin = { nav.navigate("join") },
             )
         }
         composable("campaign-edit?id={id}", listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L })) { entry ->
@@ -215,6 +228,8 @@ private fun AppNavigation(start: String, request: String?, sharedText: String, o
                 onDashboard = { nav.navigate("dashboard/$id") },
                 onPeople = { nav.navigate("people/$id") },
                 onPublicPage = { nav.navigate("public/$id") },
+                onExpenses = { nav.navigate("expenses/$id") },
+                onSharing = { nav.navigate("sharing/$id") },
             )
         }
         composable("report/{id}", listOf(longArg("id"))) { entry ->
@@ -236,6 +251,36 @@ private fun AppNavigation(start: String, request: String?, sharedText: String, o
             )
         }
         composable("members") { MembersScreen(onBack = { nav.popBackStack() }) }
+        composable("expenses/{id}", listOf(longArg("id"))) { entry ->
+            val id = entry.arguments!!.getLong("id")
+            ExpensesScreen(
+                id,
+                onBack = { nav.popBackStack() },
+                onAdd = { nav.navigate("expense-edit/$id?expenseId=-1&fromSms=false") },
+                onOpen = { nav.navigate("expense-edit/$id?expenseId=$it&fromSms=false") },
+            )
+        }
+        composable(
+            "expense-edit/{campaignId}?expenseId={expenseId}&fromSms={fromSms}",
+            listOf(
+                navArgument("campaignId") { type = NavType.LongType },
+                navArgument("expenseId") { type = NavType.LongType; defaultValue = -1L },
+                navArgument("fromSms") { type = NavType.BoolType; defaultValue = false },
+            ),
+        ) { entry ->
+            ExpenseEditScreen(
+                campaignId = entry.arguments!!.getLong("campaignId"),
+                expenseId = entry.arguments!!.getLong("expenseId").takeIf { it > 0 },
+                prefillSms = if (entry.arguments!!.getBoolean("fromSms")) outgoingText else "",
+                onBack = { if (!nav.popBackStack()) nav.navigate("home") },
+            )
+        }
+        composable("sharing/{id}", listOf(longArg("id"))) { entry ->
+            SharingScreen(entry.arguments!!.getLong("id"), onBack = { nav.popBackStack() }, onSettings = { nav.navigate("settings") })
+        }
+        composable("join") {
+            JoinScreen(onBack = { nav.popBackStack() }, onJoined = { id -> nav.navigate("campaign/$id") { popUpTo("join") { inclusive = true } } })
+        }
         composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onBackup = { nav.navigate("backup") }, onActivity = { nav.navigate("activity?campaignId=-1") }) }
         composable("add/{id}", listOf(longArg("id"))) { entry ->
             AddContributionScreen(entry.arguments!!.getLong("id"), onBack = { nav.popBackStack() })

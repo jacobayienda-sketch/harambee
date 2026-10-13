@@ -16,8 +16,8 @@ android {
         applicationId = "com.harambee.tracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.0.0"
+        versionCode = 5
+        versionName = "1.1.0"
     }
 
     // "full": reads M-Pesa SMS automatically (install the APK directly).
@@ -112,6 +112,9 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.9.1")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
+    // Reads Safaricom M-Pesa statement PDFs (they are password protected).
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 
     implementation("androidx.room:room-runtime:2.8.3")
     implementation("androidx.room:room-ktx:2.8.3")

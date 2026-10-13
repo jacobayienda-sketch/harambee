@@ -191,6 +191,8 @@ fun ContributionScreen(contributionId: Long, onBack: () -> Unit, onShareSingle: 
     var confirmDelete by remember { mutableStateOf(false) }
     var initialised by remember { mutableStateOf(false) }
     var anonymous by remember { mutableStateOf(false) }
+    var photo by remember { mutableStateOf<String?>(null) }
+    var voice by remember { mutableStateOf<String?>(null) }
     var reason by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -203,6 +205,8 @@ fun ContributionScreen(contributionId: Long, onBack: () -> Unit, onShareSingle: 
             campaignId = r.contribution.campaignId
             collectorId = r.contribution.collectorId
             anonymous = r.contribution.anonymous
+            photo = r.contribution.photoPath
+            voice = r.contribution.voicePath
             initialised = true
         }
     }
@@ -229,6 +233,7 @@ fun ContributionScreen(contributionId: Long, onBack: () -> Unit, onShareSingle: 
                     k.senderPhone?.let { LabelValue("Phone", Phone.pretty(it)) }
                     k.mpesaCode?.let { LabelValue("M-Pesa code", it) }
                     LabelValue("Received", Formats.dateTime(k.receivedAt))
+                    k.addedBy?.let { LabelValue("Added by", it) }
                 }
             }
             OutlinedTextField(name, { name = it }, label = { Text("Name on the list") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -251,6 +256,7 @@ fun ContributionScreen(contributionId: Long, onBack: () -> Unit, onShareSingle: 
                 }
                 Switch(anonymous, { anonymous = it })
             }
+            AttachmentsEditor(photo, voice, { photo = it }, { voice = it })
             CollectorPicker(campaigns.firstOrNull { it.id == k.campaignId }, collectors, collectorId) { collectorId = it }
             if (campaigns.size > 1) {
                 Text("Harambee", style = MaterialTheme.typography.titleSmall)
@@ -278,7 +284,7 @@ fun ContributionScreen(contributionId: Long, onBack: () -> Unit, onShareSingle: 
                             k.copy(
                                 listName = if (applyToAll) null else listName,
                                 amountCents = cents, note = note.trim(), campaignId = campaignId ?: k.campaignId,
-                                collectorId = collectorId, anonymous = anonymous,
+                                collectorId = collectorId, anonymous = anonymous, photoPath = photo, voicePath = voice,
                             ),
                             reason,
                         )

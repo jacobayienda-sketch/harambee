@@ -85,6 +85,23 @@ On the update screen, pick the kind of post:
 - **The app itself** always shows full details to the treasurer.
 - **Public page:** a progress card image (for WhatsApp Status and groups) and a one-file campaign page that opens in any browser and works in light and dark mode. Upload the page to Google Drive or a website host to give it a link.
 
+## Money out, statements, dues and sharing
+
+- **Money out:** record expenses (hospital bill, coffin, transport…), money **handed over** (e.g. to the family) and **M-Pesa charges**, with categories from the fundraiser template.
+  - Updates, the final report and the public page show *Spent · Handed over · Cash in hand*.
+  - When money is sent or paid from the number during a Harambee, the app offers to record it, with its transaction cost (full edition). You can also paste the "sent / paid" message.
+- **Receipts:** attach a photo (camera or gallery) and/or a voice note to any expense or contribution. They're stored in the app, covered by Android backup, and never shared.
+- **M-Pesa statement import:** open Safaricom's password-protected statement PDF.
+  - The app compares it with its own records for the Harambee's dates.
+  - Payments it missed (e.g. SMS deleted before the app saw them) can be added to Review.
+  - It flags counted codes that the statement doesn't show, and can record the period's M-Pesa charges.
+- **Live sharing (optional):** several treasurers share one Harambee through your own free sharing server (`server/`, Cloudflare Workers).
+  - Each phone adds its payments, and corrections and deletions sync; the latest edit wins.
+  - The organiser gets a **team code** for co-treasurers and a **live public link** that updates by itself.
+- **Daily update reminder:** at a time you choose, if new contributions came in since the last WhatsApp update, a notification opens the "new since last update" message.
+- **Dues for chamas and welfare groups:** a fixed amount per member each month or week. The app shows who's up to date, who's behind and by how much, and "paid up to Mar 2026". You can share an arrears list or send reminders.
+- **Fundraiser templates:** burial, medical, wedding, school fees, church project, welfare dues. Each pre-fills the appeal message, closing line and expense categories.
+
 ## Your records are safe
 
 - **Deleting SMS doesn't matter.** Each payment, including the full original M-Pesa message, is stored in the app's own database the moment it arrives. Clearing the inbox afterwards changes nothing.
@@ -127,7 +144,9 @@ Requirements: JDK 17+ and the Android SDK (platform 36).
 ./gradlew assemblePlayDebug                # app/build/outputs/apk/play/debug/
 ```
 
-GitHub Actions (`.github/workflows/android.yml`) runs the tests and lint and builds both editions on every push.
+GitHub Actions (`.github/workflows/android.yml`) runs the app tests (including Robolectric database and sync tests), the sharing-server tests and lint, and builds both editions on every push.
+
+The optional sharing server lives in `server/`; see `server/README.md` to deploy it.
 
 Stack: Kotlin, Jetpack Compose (Material 3), Room, kotlinx.serialization, AndroidX Biometric, minSdk 26.
 

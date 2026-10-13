@@ -12,6 +12,7 @@ data class BackupData(
     val collectors: List<Collector> = emptyList(),
     val members: List<Member> = emptyList(),
     val activity: List<ActivityEntry> = emptyList(),
+    val expenses: List<Expense> = emptyList(),
 )
 
 @Serializable
@@ -46,6 +47,7 @@ object BackupCodec {
         val campaignIds = file.data.campaigns.map { it.id }.toSet()
         require(file.data.contributions.all { it.campaignId == null || it.campaignId in campaignIds }) { "The backup file is damaged (records point to missing Harambees)." }
         require(file.data.collectors.all { it.campaignId in campaignIds }) { "The backup file is damaged (collectors point to missing Harambees)." }
+        require(file.data.expenses.all { it.campaignId in campaignIds }) { "The backup file is damaged (expenses point to missing Harambees)." }
         val codes = file.data.contributions.mapNotNull { it.mpesaCode }
         require(codes.size == codes.toSet().size) { "The backup file is damaged (duplicate M-Pesa codes)." }
         return file

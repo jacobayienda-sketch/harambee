@@ -64,6 +64,7 @@ fun UpdateScreen(campaignId: Long, initialFormat: String?, contributionId: Long?
     val campaign by repository.campaign(campaignId).collectAsStateWithLifecycle(null)
     val rows by repository.contributions(campaignId).collectAsStateWithLifecycle(emptyList())
     val collectors by repository.collectors(campaignId).collectAsStateWithLifecycle(emptyList())
+    val expenses by repository.expenses(campaignId).collectAsStateWithLifecycle(emptyList())
     // Remembers the treasurer's choices for next time.
     var options by remember { mutableStateOf(settings.updateOptions()) }
     LaunchedEffect(options) { settings.saveUpdateOptions(options) }
@@ -84,13 +85,14 @@ fun UpdateScreen(campaignId: Long, initialFormat: String?, contributionId: Long?
     }
     val opts = options.copy(showAmounts = c.showAmounts)
     val lines = CampaignData.lines(rows, c)
-    val tally = CampaignData.tally(rows, c)
+    val spending = CampaignData.spending(expenses).takeIf { it.totalOutCents > 0 && options.showSpending }
+    val tally = CampaignData.tally(rows, c).copy(spending = spending)
     val payTo = CampaignData.payTo(c, collectors)
     val counted = rows.filter { it.contribution.status == Status.COUNTED }.sortedByDescending { it.contribution.countedAt ?: it.contribution.createdAt }
     val single = counted.firstOrNull { it.contribution.id == singleId } ?: counted.firstOrNull()
 
     val text = when (format) {
-        UpdateFormat.FULL, UpdateFormat.REPORT -> WhatsAppUpdateBuilder.build(CampaignData.content(c, collectors), lines, opts, System.currentTimeMillis())
+        UpdateFormat.FULL, UpdateFormat.REPORT -> WhatsAppUpdateBuilder.build(CampaignData.content(c, collectors, spending), lines, opts, System.currentTimeMillis())
         UpdateFormat.BATCH -> UpdateFormats.batch(c.name, lines, opts, tally, payTo)
         UpdateFormat.SINGLE -> single?.let { UpdateFormats.single(c.name, CampaignData.publicName(it, c), it.contribution.amountCents, c.showAmounts, tally, payTo) }
             ?: "No contributions yet."
@@ -144,7 +146,7 @@ fun UpdateScreen(campaignId: Long, initialFormat: String?, contributionId: Long?
             if (format == UpdateFormat.FULL && options.listLimit != null) {
                 OutlinedButton(
                     onClick = {
-                        val full = WhatsAppUpdateBuilder.build(CampaignData.content(c, collectors), lines, opts.copy(listLimit = null, addNextNumber = false), System.currentTimeMillis())
+                        val full = WhatsAppUpdateBuilder.build(CampaignData.content(c, collectors, spending), lines, opts.copy(listLimit = null, addNextNumber = false), System.currentTimeMillis())
                         Sharing.sharePdf(context, ReportPdf.create(context, fileName(c.name, "list"), c.name, full))
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -164,6 +166,7 @@ fun UpdateScreen(campaignId: Long, initialFormat: String?, contributionId: Long?
                 }
                 Text("Options", style = MaterialTheme.typography.titleSmall)
                 Option("One line per person (combine repeat payments)", options.combineRepeat) { options = options.copy(combineRepeat = it) }
+                if (expenses.isNotEmpty()) Option("Show money out and cash in hand", options.showSpending) { options = options.copy(showSpending = it) }
                 if (format == UpdateFormat.FULL) {
                     Option("Show total and balance", options.showTotal) { options = options.copy(showTotal = it) }
                     Option("Show target", options.showTarget) { options = options.copy(showTarget = it) }

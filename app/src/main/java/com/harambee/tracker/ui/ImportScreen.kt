@@ -150,6 +150,8 @@ fun ImportScreen(initialCampaignId: Long?, initialText: String, onBack: () -> Un
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Import pasted text") }
+
+            StatementSection(campaign, onReview)
         }
     }
 }

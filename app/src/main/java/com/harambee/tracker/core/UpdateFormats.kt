@@ -48,7 +48,7 @@ object Milestones {
 }
 
 /** Shared figures for the short update formats. */
-data class Tally(val totalCents: Long, val contributors: Int, val targetCents: Long?) {
+data class Tally(val totalCents: Long, val contributors: Int, val targetCents: Long?, val spending: Spending? = null) {
     fun lines(): String = buildString {
         append("*Total received: KES ").append(Money.format(totalCents)).append("*")
         append("\nContributors: ").append(contributors)
@@ -57,6 +57,7 @@ data class Tally(val totalCents: Long, val contributors: Int, val targetCents: L
             val balance = targetCents - totalCents
             append(if (balance > 0) "\nBalance: KES ${Money.format(balance)}" else "\nTarget reached 🎉")
         }
+        if (spending != null && spending.totalOutCents > 0) append("\n").append(spending.lines(totalCents))
     }
 }
 

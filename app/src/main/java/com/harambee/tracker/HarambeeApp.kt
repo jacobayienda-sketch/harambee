@@ -8,7 +8,11 @@ import androidx.core.content.ContextCompat
 import com.harambee.tracker.data.HarambeeDatabase
 import com.harambee.tracker.data.HarambeeRepository
 import com.harambee.tracker.data.IngestResult
+import com.harambee.tracker.core.OutgoingParser
+import com.harambee.tracker.reminders.ReminderWorker
 import com.harambee.tracker.sms.Notifier
+import com.harambee.tracker.sync.SyncManager
+import kotlinx.coroutines.flow.first
 import com.harambee.tracker.sms.SmsSources
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -31,16 +35,25 @@ class HarambeeApp : Application() {
 val Context.container: AppContainer get() = (applicationContext as HarambeeApp).container
 
 class AppContainer(private val context: Context) {
-    val repository = HarambeeRepository(HarambeeDatabase.create(context))
+    private val database = HarambeeDatabase.create(context)
+    val repository = HarambeeRepository(database)
     val settings = Settings(context)
     val notifier = Notifier(context, settings)
     val backups = BackupManager(context, repository, settings)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val sync = SyncManager(context, repository, settings, notifier, scope)
     private val catchUpLock = Mutex()
 
-    /** Daily safety copy; cheap and silent. */
     fun onAppStart() {
+        // Daily safety copy; cheap and silent.
         scope.launch { runCatching { backups.snapshotIfDue() } }
+        // Shared Harambees: send changes a few seconds after they happen, and keep syncing in the background.
+        scope.launch {
+            database.invalidationTracker.createFlow("contributions", "expenses", emitInitialState = false).collect { sync.requestSync() }
+        }
+        // Background work is best-effort: if WorkManager isn't available (e.g. in tests) the app still runs.
+        scope.launch { if (repository.sharedCampaigns().isNotEmpty()) runCatching { SyncManager.schedule(context) } }
+        runCatching { ReminderWorker.schedule(context, settings.dailyReminder.value.value, settings.reminderMinutes.value.value) }
     }
 
     /**
@@ -67,6 +80,16 @@ class AppContainer(private val context: Context) {
         }
     }
 
+    /** Money sent from the number while a Harambee is collecting: offer to record it as money out. */
+    private suspend fun offerExpense(body: String, smsTime: Long) {
+        if (!settings.offerExpenses.value.value) return
+        val payment = OutgoingParser.parse(body) ?: return
+        if (repository.hasExpenseCode(payment.code)) return
+        val time = payment.time ?: smsTime
+        val campaign = repository.campaigns.first().firstOrNull { it.isActive && it.startAt <= time && (it.endAt == null || it.endAt >= time) } ?: return
+        notifier.showOutgoing(payment, campaign, body)
+    }
+
     /** Called for every M-Pesa SMS that arrives while the app is installed. */
     suspend fun handleIncomingSms(body: String, smsTime: Long) {
         when (val result = repository.ingestSms(body, smsTime, autoConfirm = !settings.askBeforeAdding.value.value)) {
@@ -79,7 +102,8 @@ class AppContainer(private val context: Context) {
                 }
             }
             is IngestResult.Reversed -> notifier.showReversed(result.contribution)
-            is IngestResult.Duplicate, IngestResult.Ignored -> Unit
+            IngestResult.Ignored -> offerExpense(body, smsTime)
+            is IngestResult.Duplicate -> Unit
         }
     }
 }

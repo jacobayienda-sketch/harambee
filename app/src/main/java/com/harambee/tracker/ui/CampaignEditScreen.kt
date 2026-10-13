@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -66,6 +67,9 @@ fun CampaignEditScreen(campaignId: Long?, onDone: (Long) -> Unit, onBack: () -> 
     var nameDisplay by remember { mutableStateOf(NameDisplay.FULL) }
     var showAmounts by remember { mutableStateOf(true) }
     var expected by remember { mutableStateOf("") }
+    var template by remember { mutableStateOf<String?>(null) }
+    var kind by remember { mutableStateOf(com.harambee.tracker.data.CampaignKind.HARAMBEE) }
+    var duesPeriod by remember { mutableStateOf(com.harambee.tracker.core.Dues.MONTHLY) }
     val groups by repository.groups.collectAsStateWithLifecycle(emptyList())
     var groupMenu by remember { mutableStateOf(false) }
     var pickingDate by remember { mutableStateOf(false) }
@@ -87,6 +91,9 @@ fun CampaignEditScreen(campaignId: Long?, onDone: (Long) -> Unit, onBack: () -> 
                 nameDisplay = c.nameDisplay
                 showAmounts = c.showAmounts
                 expected = c.expectedCents?.let { Money.format(it) } ?: ""
+                template = c.template
+                kind = c.kind
+                duesPeriod = c.duesPeriod ?: com.harambee.tracker.core.Dues.MONTHLY
             }
         }
     }
@@ -96,7 +103,42 @@ fun CampaignEditScreen(campaignId: Long?, onDone: (Long) -> Unit, onBack: () -> 
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(name, { name = it }, label = { Text("Name *") }, placeholder = { Text("e.g. Agnes' sister burial") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            if (campaignId == null) {
+                // Templates fill the appeal message, closing line and expense categories.
+                Text("Start from a template", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.harambee.tracker.core.FundraiserTemplates.all.forEach { t ->
+                        FilterChip(template == t.id, {
+                            template = t.id
+                            intro = t.intro
+                            footer = t.footer
+                            kind = if (t.isDues) com.harambee.tracker.data.CampaignKind.DUES else com.harambee.tracker.data.CampaignKind.HARAMBEE
+                        }, label = { Text("${t.emoji} ${t.label}") })
+                    }
+                }
+                if (intro.contains('[')) {
+                    Text("Replace the [brackets] in the appeal message with the details.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+            val placeholder = com.harambee.tracker.core.FundraiserTemplates.byId(template)?.namePlaceholder ?: "e.g. Agnes' sister burial"
+            OutlinedTextField(name, { name = it }, label = { Text("Name *") }, placeholder = { Text(placeholder) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            if (kind == com.harambee.tracker.data.CampaignKind.DUES) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Regular dues", style = MaterialTheme.typography.titleSmall)
+                        Text("Each member pays the same amount every period. The Members screen shows who is up to date and who is behind.", style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(duesPeriod == com.harambee.tracker.core.Dues.MONTHLY, { duesPeriod = com.harambee.tracker.core.Dues.MONTHLY }, label = { Text("Monthly") })
+                            FilterChip(duesPeriod == com.harambee.tracker.core.Dues.WEEKLY, { duesPeriod = com.harambee.tracker.core.Dues.WEEKLY }, label = { Text("Weekly") })
+                        }
+                        OutlinedTextField(
+                            expected, { expected = it }, label = { Text("Dues per member (KES) *") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text("Pick the members group below. Dues count from the start date.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             OutlinedTextField(
                 intro, { intro = it },
                 label = { Text("Appeal message (top of each WhatsApp update)") },
@@ -157,7 +199,7 @@ fun CampaignEditScreen(campaignId: Long?, onDone: (Long) -> Unit, onBack: () -> 
                     groups.forEach { g -> DropdownMenuItem(text = { Text(g) }, onClick = { memberGroup = g; groupMenu = false }) }
                 }
             }
-            if (memberGroup.isNotBlank()) {
+            if (memberGroup.isNotBlank() && kind != com.harambee.tracker.data.CampaignKind.DUES) {
                 OutlinedTextField(
                     expected, { expected = it },
                     label = { Text("Expected from each member (KES, optional)") },
@@ -172,6 +214,8 @@ fun CampaignEditScreen(campaignId: Long?, onDone: (Long) -> Unit, onBack: () -> 
                     when {
                         name.isBlank() -> error = "Give the Harambee a name"
                         target.isNotBlank() && targetCents == null -> error = "Target must be a number"
+                        kind == com.harambee.tracker.data.CampaignKind.DUES && memberGroup.isBlank() -> error = "Dues need a members group (create one under Members groups)"
+                        kind == com.harambee.tracker.data.CampaignKind.DUES && (Money.parseToCents(expected) ?: 0) <= 0 -> error = "Enter the dues per member"
                         else -> scope.launch {
                             val base = loaded ?: Campaign(name = "", startAt = startAt)
                             val id = repository.saveCampaign(
@@ -183,6 +227,9 @@ fun CampaignEditScreen(campaignId: Long?, onDone: (Long) -> Unit, onBack: () -> 
                                     nameDisplay = nameDisplay,
                                     showAmounts = showAmounts,
                                     expectedCents = if (memberGroup.isBlank()) null else Money.parseToCents(expected),
+                                    kind = kind,
+                                    duesPeriod = if (kind == com.harambee.tracker.data.CampaignKind.DUES) duesPeriod else null,
+                                    template = template,
                                 ),
                             )
                             onDone(id)

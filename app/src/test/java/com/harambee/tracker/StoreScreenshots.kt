@@ -103,6 +103,9 @@ class StoreScreenshots {
             val phone = "07${(10 + i)}***${(100 + i * 7)}"
             c.repository.ingestSms(mpesa("UJ${(1000 + i)}AB${i % 10}CD".take(10), name, phone, cents, at), System.currentTimeMillis(), autoConfirm = true)
         }
+        c.repository.saveExpense(com.harambee.tracker.data.Expense(campaignId = campaignId, category = "Hospital bill", amountCents = 1_500_000, paidAt = System.currentTimeMillis() - 86_400_000, paidTo = "Moi Teaching & Referral Hospital", mpesaCode = "UJ5HOSP001"))
+        c.repository.saveExpense(com.harambee.tracker.data.Expense(campaignId = campaignId, category = "Transport", amountCents = 300_000, paidAt = System.currentTimeMillis() - 3_600_000, paidTo = "Matatu hire"))
+        c.repository.saveExpense(com.harambee.tracker.data.Expense(campaignId = campaignId, kind = com.harambee.tracker.data.ExpenseKind.FEE, category = "M-Pesa charges", amountCents = 10_800, paidAt = System.currentTimeMillis() - 86_400_000, paidTo = "Safaricom", description = "Charge for UJ5HOSP001"))
         val pending = c.repository.ingestSms(mpesa("UK9Z8Y7X6W", "SANDRA SIRMA", "0723***873", 100_000, now.minusMinutes(3)), System.currentTimeMillis())
         pendingId = (pending as IngestResult.Recorded).contribution.id
     }
@@ -117,7 +120,7 @@ class StoreScreenshots {
     }
 
     @Test fun home() {
-        compose.setContent { HarambeeTheme { HomeScreen({}, {}, {}, {}, {}, {}, {}) } }
+        compose.setContent { HarambeeTheme { HomeScreen({}, {}, {}, {}, {}, {}, {}, {}) } }
         waitFor("Mama Wanjiru")
         shoot("screenshot-1-home")
     }
@@ -135,7 +138,7 @@ class StoreScreenshots {
     }
 
     @Test fun campaign() {
-        compose.setContent { HarambeeTheme { CampaignScreen(campaignId, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        compose.setContent { HarambeeTheme { CampaignScreen(campaignId, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
         waitFor("Total received")
         shoot("screenshot-4-harambee")
     }
@@ -144,6 +147,12 @@ class StoreScreenshots {
         compose.setContent { HarambeeTheme { DashboardScreen(campaignId, {}, {}, {}, {}) } }
         waitFor("Received per day")
         shoot("screenshot-5-dashboard")
+    }
+
+    @Test fun moneyOut() {
+        compose.setContent { HarambeeTheme { com.harambee.tracker.ui.ExpensesScreen(campaignId, {}, {}, {}) } }
+        waitFor("Cash in hand")
+        shoot("screenshot-7-money-out")
     }
 
     @Test fun contributors() {

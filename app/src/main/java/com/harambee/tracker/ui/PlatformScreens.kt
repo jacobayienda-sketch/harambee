@@ -236,6 +236,10 @@ fun SettingsScreen(onBack: () -> Unit, onBackup: () -> Unit, onActivity: () -> U
     val dynamic by settings.dynamicColor.value.collectAsStateWithLifecycle()
     val lock by settings.appLock.value.collectAsStateWithLifecycle()
     val lastBackup by settings.lastBackupAt.value.collectAsStateWithLifecycle()
+    val offerExpenses by settings.offerExpenses.value.collectAsStateWithLifecycle()
+    val reminder by settings.dailyReminder.value.collectAsStateWithLifecycle()
+    val reminderMinutes by settings.reminderMinutes.value.collectAsStateWithLifecycle()
+    var pickTime by remember { mutableStateOf(false) }
 
     Scaffold(topBar = { BackTopBar("Settings", onBack) }) { padding ->
         Column(
@@ -258,6 +262,13 @@ fun SettingsScreen(onBack: () -> Unit, onBackup: () -> Unit, onActivity: () -> U
                         }) { Text("Check now") }
                     }
                 }
+                if (BuildConfig.SMS_CAPTURE) {
+                    SwitchRow(
+                        "Offer to record money out",
+                        "When money is sent or paid from this number during a Harambee, offer to record it as an expense with its M-Pesa charge.",
+                        offerExpenses,
+                    ) { settings.offerExpenses.set(it) }
+                }
                 LinkRow("Pop-up sound and style", "Android notification settings for incoming payments") {
                     context.startActivity(
                         Intent(AndroidSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
@@ -265,6 +276,34 @@ fun SettingsScreen(onBack: () -> Unit, onBackup: () -> Unit, onActivity: () -> U
                             .putExtra(AndroidSettings.EXTRA_CHANNEL_ID, Notifier.CHANNEL_PAYMENTS),
                     )
                 }
+            }
+
+            if (pickTime) {
+                ReminderTimeDialog(reminderMinutes, onPick = { m ->
+                    settings.reminderMinutes.set(m)
+                    com.harambee.tracker.reminders.ReminderWorker.schedule(context, true, m)
+                    pickTime = false
+                }, onDismiss = { pickTime = false })
+            }
+            Section("Daily update reminder") {
+                SwitchRow(
+                    "Remind me to share the update",
+                    "Once a day, if new contributions came in since your last WhatsApp update, a notification opens the \"new since last update\" message.",
+                    reminder,
+                ) { on ->
+                    settings.dailyReminder.set(on)
+                    com.harambee.tracker.reminders.ReminderWorker.schedule(context, on, reminderMinutes)
+                }
+                if (reminder) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Time: " + String.format(java.util.Locale.US, "%d:%02d %s", ((reminderMinutes / 60 + 11) % 12) + 1, reminderMinutes % 60, if (reminderMinutes / 60 < 12) "AM" else "PM"), Modifier.weight(1f))
+                        OutlinedButton(onClick = { pickTime = true }) { Text("Change") }
+                    }
+                }
+            }
+
+            Section("Live sharing") {
+                LiveSharingSettings()
             }
 
             Section("Data & backup") {
@@ -317,6 +356,39 @@ fun SettingsScreen(onBack: () -> Unit, onBackup: () -> Unit, onActivity: () -> U
             }
         }
     }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderTimeDialog(minutes: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+    val state = androidx.compose.material3.rememberTimePickerState(initialHour = (minutes / 60).toInt(), initialMinute = (minutes % 60).toInt())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reminder time") },
+        text = { androidx.compose.material3.TimePicker(state) },
+        confirmButton = { TextButton(onClick = { onPick(state.hour * 60L + state.minute) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Sharing server address and this treasurer's display name. */
+@Composable
+private fun LiveSharingSettings() {
+    val settings = appContainer().settings
+    val server by settings.shareServer.value.collectAsStateWithLifecycle()
+    val name by settings.treasurerName.value.collectAsStateWithLifecycle()
+    var serverText by remember(server) { mutableStateOf(server) }
+    var nameText by remember(name) { mutableStateOf(name) }
+    Text(
+        "Share a Harambee live with co-treasurers and a public link. Needs your own free sharing server (see server/README.md in the source code).",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    OutlinedTextField(serverText, { serverText = it.trim() }, label = { Text("Server address") }, placeholder = { Text("https://harambee-sharing.you.workers.dev") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(nameText, { nameText = it }, label = { Text("Your name (shown to co-treasurers)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    TextButton(enabled = serverText != server || nameText != name, onClick = {
+        settings.shareServer.set(serverText.trimEnd('/'))
+        settings.treasurerName.set(nameText.trim())
+    }) { Text("Save") }
 }
 
 @Composable

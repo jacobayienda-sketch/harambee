@@ -1,0 +1,8 @@
+name = "harambee-sharing"
+main = "src/worker.js"
+compatibility_date = "2026-09-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "harambee"
+database_id = "REPLACE_WITH_YOUR_DATABASE_ID"

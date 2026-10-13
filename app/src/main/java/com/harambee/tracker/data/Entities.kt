@@ -35,6 +35,75 @@ data class Campaign(
     @ColumnInfo(defaultValue = "1") val showAmounts: Boolean = true,
     /** When an update was last shared; "new since last update" counts from here. */
     val lastSharedAt: Long? = null,
+    /** HARAMBEE (one-off) or DUES (regular member contributions; [expectedCents] per [duesPeriod]). */
+    @ColumnInfo(defaultValue = "HARAMBEE") val kind: String = CampaignKind.HARAMBEE,
+    val duesPeriod: String? = null,
+    /** Fundraiser template used (burial, medical…), for expense categories. */
+    val template: String? = null,
+    /** Live sharing: id and team key on the sharing server, and the public page id. */
+    val shareId: String? = null,
+    val shareKey: String? = null,
+    val publicId: String? = null,
+    /** Server cursor: changes after this have not been pulled yet. */
+    @ColumnInfo(defaultValue = "0") val syncCursor: Long = 0,
+    val lastSyncAt: Long? = null,
+) {
+    val isDues: Boolean get() = kind == CampaignKind.DUES
+    val isShared: Boolean get() = shareId != null && shareKey != null
+}
+
+object CampaignKind {
+    const val HARAMBEE = "HARAMBEE"
+    const val DUES = "DUES"
+}
+
+/** Money out: spending, money handed over (e.g. to the family) and M-Pesa charges. */
+object ExpenseKind {
+    const val EXPENSE = "EXPENSE"
+    const val HANDOVER = "HANDOVER"
+    const val FEE = "FEE"
+
+    fun label(kind: String) = when (kind) {
+        HANDOVER -> "Handed over"
+        FEE -> "M-Pesa charge"
+        else -> "Expense"
+    }
+}
+
+@Serializable
+@Entity(
+    tableName = "expenses",
+    indices = [Index("campaignId"), Index(value = ["mpesaCode"], unique = true)],
+    foreignKeys = [ForeignKey(entity = Campaign::class, parentColumns = ["id"], childColumns = ["campaignId"], onDelete = ForeignKey.CASCADE)],
+)
+data class Expense(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val campaignId: Long,
+    val kind: String = ExpenseKind.EXPENSE,
+    val category: String = "",
+    val description: String = "",
+    val amountCents: Long,
+    val paidAt: Long,
+    val paidTo: String = "",
+    /** M-Pesa code of the payment, so the same payment can't be recorded twice. */
+    val mpesaCode: String? = null,
+    val photoPath: String? = null,
+    val voicePath: String? = null,
+    val remoteId: String? = null,
+    /** Set by a database trigger on every change (used by live sharing). */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** A shared record deleted on this phone, still to be removed for the rest of the team. */
+@Serializable
+@Entity(tableName = "sync_tombstones", indices = [Index("campaignId")])
+data class SyncTombstone(
+    @PrimaryKey val remoteId: String,
+    val campaignId: Long?,
+    /** "c" contribution, "e" expense. */
+    val kind: String,
+    val at: Long = System.currentTimeMillis(),
 )
 
 /** Another committee member whose number also receives contributions. */
@@ -81,9 +150,11 @@ object Source {
     const val CASH = "CASH"
     const val BANK = "BANK"
     const val WHATSAPP_LIST = "WHATSAPP_LIST"
+    const val MPESA_STATEMENT = "MPESA_STATEMENT"
     const val OTHER = "OTHER"
 
     fun label(source: String): String = when (source) {
+        MPESA_STATEMENT -> "M-Pesa (statement)"
         MPESA_SMS -> "M-Pesa (SMS)"
         MPESA_MANUAL -> "M-Pesa (entered)"
         CASH -> "Cash"
@@ -126,6 +197,15 @@ data class Contribution(
     @ColumnInfo(defaultValue = "0") val anonymous: Boolean = false,
     /** When it was counted (✅); used for "new since last update". */
     val countedAt: Long? = null,
+    /** Photo of a receipt or slip, and a voice note (files inside the app). */
+    val photoPath: String? = null,
+    val voicePath: String? = null,
+    /** Live sharing identity; "mpesa:CODE" for M-Pesa payments so every phone agrees. */
+    val remoteId: String? = null,
+    /** Set by a database trigger on every change (used by live sharing). */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
+    /** Which treasurer's phone recorded it, for entries that arrive through live sharing. */
+    val addedBy: String? = null,
 )
 
 /** A preferred display name for everyone who pays from the same number. */

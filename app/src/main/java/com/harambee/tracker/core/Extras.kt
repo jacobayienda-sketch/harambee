@@ -91,6 +91,7 @@ data class ReportData(
     val membersPaid: Int?,
     val membersTotal: Int?,
     val footer: String,
+    val spending: Spending? = null,
 )
 
 /** The summary shared when a Harambee closes. */
@@ -123,6 +124,12 @@ object ClosingReport {
         if (pledges.isNotEmpty()) {
             append("Unpaid pledges: KES ").append(Money.format(pledges.sumOf { it.amountCents }))
                 .append(" (").append(pledges.size).append(")\n")
+        }
+        val spending = d.spending
+        if (spending != null && spending.totalOutCents > 0) {
+            append("\n*Money out*\n")
+            spending.byCategory.forEach { (category, cents) -> append("• ").append(category).append(": KES ").append(Money.format(cents)).append("\n") }
+            append(spending.lines(total)).append("\n")
         }
         if (d.membersPaid != null && d.membersTotal != null && d.membersTotal > 0) {
             append("Members contributed: ").append(d.membersPaid).append(" of ").append(d.membersTotal).append("\n")

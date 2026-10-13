@@ -52,6 +52,24 @@ class Settings(context: Context) {
     val appLock = BoolSetting("app_lock", false, portable = false)
     val onboarded = BoolSetting("onboarded", false, portable = false)
 
+    // Live sharing
+    val shareServer = TextSetting("share_server", "")
+    /** Shown to co-treasurers next to the contributions this phone adds. */
+    val treasurerName = TextSetting("treasurer_name", "")
+
+    /** The organiser keeps the team key (to invite others); it is stored here, not in shared data. */
+    fun rememberTeamKey(campaignId: Long, key: String?) {
+        prefs.edit().apply { if (key == null) remove("team_key_$campaignId") else putString("team_key_$campaignId", key) }.apply()
+    }
+    fun teamKey(campaignId: Long): String? = prefs.getString("team_key_$campaignId", null)
+
+    // Reminders and suggestions
+    /** Daily nudge to share new contributions with the group. */
+    val dailyReminder = BoolSetting("daily_reminder", false)
+    val reminderMinutes = LongSetting("reminder_minutes", 20 * 60L)
+    /** When money is sent from the number, offer to record it as a Harambee expense. */
+    val offerExpenses = BoolSetting("offer_expenses", true)
+
     // Data safety
     val lastBackupAt = LongSetting("last_backup_at", 0)
     val lastSnapshotAt = LongSetting("last_snapshot_at", 0)
@@ -69,6 +87,7 @@ class Settings(context: Context) {
     private val addNextNumber = BoolSetting("update_next_number", true)
     private val showDate = BoolSetting("update_date", false)
     private val sortByAmount = BoolSetting("update_sort_amount", false)
+    private val showSpending = BoolSetting("update_spending", true)
     private val listLimit = LongSetting("update_list_limit", -1)
     /** The update format used last time (full list, new since last update, …). */
     val updateFormat = TextSetting("update_format", "FULL")
@@ -81,6 +100,7 @@ class Settings(context: Context) {
         showDate = showDate.value.value,
         sortByAmount = sortByAmount.value.value,
         combineRepeat = combineRepeat.value.value,
+        showSpending = showSpending.value.value,
         listLimit = listLimit.value.value.takeIf { it >= 0 }?.toInt(),
     )
 
@@ -92,11 +112,12 @@ class Settings(context: Context) {
         showDate.set(o.showDate)
         sortByAmount.set(o.sortByAmount)
         combineRepeat.set(o.combineRepeat)
+        showSpending.set(o.showSpending)
         listLimit.set(o.listLimit?.toLong() ?: -1)
     }
 
-    private val portableBools get() = listOf(askBeforeAdding, autoCatchUp, dynamicColor, combineRepeat, showTotal, showTarget, showPledges, addNextNumber, showDate, sortByAmount)
-    private val portableTexts get() = listOf(themeMode, thankYouTemplate, pledgeReminderTemplate, memberReminderTemplate)
+    private val portableBools get() = listOf(askBeforeAdding, autoCatchUp, dynamicColor, combineRepeat, showTotal, showTarget, showPledges, addNextNumber, showDate, sortByAmount, dailyReminder, offerExpenses)
+    private val portableTexts get() = listOf(themeMode, thankYouTemplate, pledgeReminderTemplate, memberReminderTemplate, shareServer, treasurerName)
 
     /** Preferences that travel with a backup (not device-specific ones like the app lock). */
     fun export(): Map<String, String> =

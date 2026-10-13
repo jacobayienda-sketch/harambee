@@ -18,6 +18,8 @@ import com.harambee.tracker.Settings
 import com.harambee.tracker.core.Phone
 import com.harambee.tracker.core.Templates
 import com.harambee.tracker.core.Money
+import com.harambee.tracker.core.OutgoingPayment
+import com.harambee.tracker.data.Campaign
 import com.harambee.tracker.data.ConfirmResult
 import com.harambee.tracker.data.Contribution
 import com.harambee.tracker.data.ReviewInfo
@@ -111,6 +113,69 @@ class Notifier(private val context: Context, private val settings: Settings) {
         notify(contribution.id, builder)
     }
 
+    /** A co-treasurer's phone added contributions to a shared Harambee. */
+    fun showTeamUpdate(campaign: Campaign, count: Int, by: Set<String>) {
+        val who = by.joinToString().ifBlank { "the team" }
+        post(
+            TEAM_BASE + campaign.id.toInt(), CHANNEL_UPDATES,
+            "${campaign.name}: $count new from $who",
+            "Tap to share the updated list",
+            screen(MainActivity.EXTRA_SHARE_CAMPAIGN_ID, campaign.id, "BATCH", TEAM_BASE + campaign.id.toInt()),
+        )
+    }
+
+    /** The daily nudge: new contributions not yet shared with the group. */
+    fun showShareReminder(campaign: Campaign, count: Int, cents: Long) {
+        post(
+            REMINDER_BASE + campaign.id.toInt(), CHANNEL_UPDATES,
+            "Share today's update: ${campaign.name}",
+            "$count new contribution${if (count == 1) "" else "s"} (${Money.formatKes(cents)}) since your last update",
+            screen(MainActivity.EXTRA_SHARE_CAMPAIGN_ID, campaign.id, "BATCH", REMINDER_BASE + campaign.id.toInt()),
+        )
+    }
+
+    /** Money left the number: offer to record it as an expense of the active Harambee. */
+    fun showOutgoing(payment: OutgoingPayment, campaign: Campaign, body: String) {
+        val id = OUTGOING_BASE + (payment.code.hashCode() and 0xFFFF)
+        val intent = Intent(context, MainActivity::class.java)
+            .setAction("outgoing:${payment.code}")
+            .putExtra(MainActivity.EXTRA_OUTGOING_CAMPAIGN_ID, campaign.id)
+            .putExtra(MainActivity.EXTRA_OUTGOING_SMS, body)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        post(
+            id, CHANNEL_UPDATES,
+            "${Money.formatKes(payment.amountCents)} paid to ${payment.recipient}",
+            "Record it as money out for ${campaign.name}?" + if (payment.costCents > 0) " (charge ${Money.formatKes(payment.costCents)})" else "",
+            PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+        )
+    }
+
+    private fun screen(extra: String, value: Long, format: String?, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .setAction("$extra:$value:${format.orEmpty()}:$requestCode")
+            .putExtra(extra, value)
+            .apply { if (format != null) putExtra(MainActivity.EXTRA_FORMAT, format) }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun post(id: Int, channel: String, title: String, text: String, intent: PendingIntent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        manager.notify(
+            id,
+            NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(intent)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     /** Payments found by the catch-up scan. */
     fun showCatchUp(count: Int) {
         val intent = Intent(context, MainActivity::class.java)
@@ -161,5 +226,9 @@ class Notifier(private val context: Context, private val settings: Settings) {
         const val CHANNEL_PAYMENTS = "payments"
         const val CHANNEL_UPDATES = "updates"
         private const val CATCH_UP_ID = Int.MAX_VALUE - 1
+        // Separate id ranges so these never replace a payment's own notification.
+        private const val TEAM_BASE = 1_500_000_000
+        private const val REMINDER_BASE = 1_600_000_000
+        private const val OUTGOING_BASE = 1_700_000_000
     }
 }

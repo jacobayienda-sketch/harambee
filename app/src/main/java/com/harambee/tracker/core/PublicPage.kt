@@ -13,6 +13,8 @@ data class PublicPageData(
     val lines: List<UpdateLine>,
     val showAmounts: Boolean,
     val updatedAt: Long,
+    /** Served live from the sharing server: refresh in the browser every few minutes. */
+    val live: Boolean = false,
 )
 
 /**
@@ -37,7 +39,7 @@ object PublicPage {
             "<div class=\"pay\">M-Pesa: <b>${esc(it.name.trim())} <span class=\"num\">${esc(number)}</span></b></div>"
         }
         return """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${if (d.live) "<meta http-equiv=\"refresh\" content=\"300\">" else ""}
 <title>${esc(d.name)}</title>
 <style>
 :root{--bg:#f6f8f7;--card:#fff;--ink:#14201b;--muted:#5b6b64;--accent:#0a7c52;--track:#dfe7e3;--line:#e6ece9}
@@ -59,7 +61,11 @@ footer{color:var(--muted);font-size:13px;text-align:center}
 ${if (target != null) "<div class=\"bar\" role=\"progressbar\" aria-valuenow=\"$pct\" aria-valuemin=\"0\" aria-valuemax=\"100\"><i style=\"width:$pct%\"></i></div>" else ""}
 <div class="stats"><span><b>${d.tally.contributors}</b> contributors</span>${
             if (target != null) "<span><b>$pct%</b> of KES ${Money.format(target)}</span><span>Balance <b>KES ${Money.format((target - d.tally.totalCents).coerceAtLeast(0))}</b></span>" else ""
-        }</div>$payTo</div>
+        }</div>${d.tally.spending?.takeIf { it.totalOutCents > 0 }?.let { sp ->
+            "<div class=\"stats\" style=\"margin-top:8px\"><span>Spent <b>KES ${Money.format(sp.spentCents + sp.chargesCents)}</b></span>" +
+                (if (sp.handedOverCents > 0) "<span>Handed over <b>KES ${Money.format(sp.handedOverCents)}</b></span>" else "") +
+                "<span>Cash in hand <b>KES ${Money.format(sp.balance(d.tally.totalCents))}</b></span></div>"
+        } ?: ""}$payTo</div>
 <div class="card"><div class="label">Contributors</div><ol>$rows</ol></div>
 <footer>Updated ${date.format(Instant.ofEpochMilli(d.updatedAt))} · Prepared with Harambee Tracker</footer>
 </main></body></html>

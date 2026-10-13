@@ -3,5 +3,6 @@
 <full-backup-content>
     <include domain="database" path="." />
     <include domain="file" path="backups/" />
+    <include domain="file" path="attachments/" />
     <include domain="sharedpref" path="." />
 </full-backup-content>

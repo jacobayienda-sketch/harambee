@@ -106,6 +106,7 @@ fun DashboardScreen(campaignId: Long, onBack: () -> Unit, onPeople: () -> Unit, 
     val rows by repository.contributions(campaignId).collectAsStateWithLifecycle(emptyList())
     val collectors by repository.collectors(campaignId).collectAsStateWithLifecycle(emptyList())
     val activity by repository.activity(campaignId).collectAsStateWithLifecycle(emptyList())
+    val expenses by repository.expenses(campaignId).collectAsStateWithLifecycle(emptyList())
     val pendingAll by repository.pending.collectAsStateWithLifecycle(emptyList())
     val c = campaign ?: return
     val counted = rows.filter { it.contribution.status == Status.COUNTED }
@@ -140,6 +141,14 @@ fun DashboardScreen(campaignId: Long, onBack: () -> Unit, onPeople: () -> Unit, 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Tile("Pledges unpaid", "${Money.formatKes(pledged.sumOf { it.contribution.amountCents })} (${pledged.size})", Modifier.weight(1f))
                 Tile("To review", pending.toString(), Modifier.weight(1f), onClick = if (pending > 0) onReview else null)
+            }
+
+            val spending = CampaignData.spending(expenses)
+            if (spending.totalOutCents > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Tile("Money out", Money.formatKes(spending.totalOutCents), Modifier.weight(1f))
+                    Tile("Cash in hand", Money.formatKes(spending.balance(tally.totalCents)), Modifier.weight(1f), emphasis = true)
+                }
             }
 
             ChartCard("Received per day") { DailyChart(counted) }

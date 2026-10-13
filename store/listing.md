@@ -28,6 +28,17 @@ Collecting contributions for a burial, medical bill, wedding, church project or 
 • New since last update, a single "received with thanks" post, milestone posts (Halfway there! 🎉) and a final report
 • One tap to share to the WhatsApp group
 
+💸 MONEY OUT & CASH IN HAND
+• Record expenses, money handed to the family and M-Pesa charges, with receipt photos and voice notes
+• Updates and the final report show Spent · Handed over · Cash in hand
+• Import your M-Pesa statement PDF to check the app against Safaricom's records and fill any gaps
+
+🤝 TEAMS, DUES & TEMPLATES
+• Live sharing: several treasurers, one list, and a live public link (with your own free sharing server)
+• Chama and welfare dues: see who is up to date and who is behind
+• Templates for burials, medical bills, weddings, school fees and church projects
+• Daily reminder to share the latest contributions
+
 📊 FOR THE TREASURER
 • Dashboard: total, balance, contributors, daily collections, payment methods and top contributors
 • Contributor list: rename, merge duplicates, mark anonymous, send thank-yous and pledge reminders

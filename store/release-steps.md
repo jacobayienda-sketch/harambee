@@ -58,7 +58,7 @@ Increase `versionCode` (and `versionName`) in `app/build.gradle.kts`, then eithe
 |---|---|
 | `icon-512.png` | App icon (512×512), from `store/brand/icon.svg` |
 | `feature-graphic-1024x500.png` | Feature graphic |
-| `screenshot-1-home.png` … `screenshot-6-contributors.png` | Phone screenshots (1233×2460) |
+| `screenshot-1-home.png` … `screenshot-7-money-out.png` | Phone screenshots (1233×2460) |
 
 The screenshots are the real app (Play edition) with **fictional** sample names. To regenerate them after UI changes, run:
 `./gradlew testPlayDebugUnitTest -Pscreenshots --tests '*StoreScreenshots*'`

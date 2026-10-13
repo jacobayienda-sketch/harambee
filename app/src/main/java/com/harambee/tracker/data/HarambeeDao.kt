@@ -200,4 +200,72 @@ interface HarambeeDao {
     @Insert suspend fun insertAliases(items: List<ContributorAlias>)
     @Insert suspend fun insertCollectors(items: List<Collector>)
     @Insert suspend fun insertActivities(items: List<ActivityEntry>)
+
+    // Expenses (money out)
+
+    @Query("SELECT * FROM expenses WHERE campaignId = :campaignId ORDER BY paidAt DESC, id DESC")
+    fun observeExpenses(campaignId: Long): Flow<List<Expense>>
+
+    @Query("SELECT * FROM expenses WHERE id = :id")
+    fun observeExpense(id: Long): Flow<Expense?>
+
+    @Query("SELECT * FROM expenses WHERE id = :id")
+    suspend fun getExpense(id: Long): Expense?
+
+    @Query("SELECT * FROM expenses WHERE campaignId = :campaignId")
+    suspend fun expensesFor(campaignId: Long): List<Expense>
+
+    @Query("SELECT * FROM expenses WHERE mpesaCode = :code")
+    suspend fun findExpenseByCode(code: String): Expense?
+
+    /** Returns -1 when the M-Pesa code is already recorded as an expense. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertExpense(expense: Expense): Long
+
+    @Update
+    suspend fun updateExpense(expense: Expense)
+
+    @Delete
+    suspend fun deleteExpense(expense: Expense)
+
+    @Query("SELECT * FROM expenses") suspend fun allExpenses(): List<Expense>
+    @Query("DELETE FROM expenses") suspend fun clearExpenses()
+    @Insert suspend fun insertExpenses(items: List<Expense>)
+
+    // Live sharing
+
+    @Query("SELECT * FROM contributions WHERE remoteId = :remoteId")
+    suspend fun findByRemoteId(remoteId: String): Contribution?
+
+    @Query("SELECT * FROM expenses WHERE remoteId = :remoteId")
+    suspend fun findExpenseByRemoteId(remoteId: String): Expense?
+
+    /** Shared rows of a Harambee changed after [since] (review-pending payments stay private). */
+    @Query("SELECT * FROM contributions WHERE campaignId = :campaignId AND status != 'PENDING' AND updatedAt > :since")
+    suspend fun contributionsChangedSince(campaignId: Long, since: Long): List<Contribution>
+
+    /** Every shared row of a Harambee (review-pending payments stay private). */
+    @Query("SELECT * FROM contributions WHERE campaignId = :campaignId AND status != 'PENDING'")
+    suspend fun sharedRowsFor(campaignId: Long): List<Contribution>
+
+    @Query("SELECT * FROM expenses WHERE campaignId = :campaignId AND updatedAt > :since")
+    suspend fun expensesChangedSince(campaignId: Long, since: Long): List<Expense>
+
+    @Query("SELECT * FROM sync_tombstones WHERE campaignId = :campaignId")
+    suspend fun tombstonesFor(campaignId: Long): List<SyncTombstone>
+
+    @Query("DELETE FROM sync_tombstones WHERE remoteId IN (:ids)")
+    suspend fun deleteTombstones(ids: List<String>)
+
+    @Query("DELETE FROM sync_tombstones WHERE campaignId = :campaignId")
+    suspend fun clearTombstonesFor(campaignId: Long)
+
+    @Query("DELETE FROM sync_tombstones")
+    suspend fun clearTombstones()
+
+    @Query("SELECT * FROM campaigns WHERE shareId IS NOT NULL")
+    suspend fun sharedCampaigns(): List<Campaign>
+
+    @Query("SELECT * FROM campaigns")
+    suspend fun allCampaignsList(): List<Campaign>
 }
