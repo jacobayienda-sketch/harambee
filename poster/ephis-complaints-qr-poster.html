@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <title>EPHIS – Report a Public Health Concern (QR Poster)</title>
 <style>
-  @font-face{font-family:"Neo Sans";src:url("fonts/NeoSansStd-Regular.otf") format("opentype");font-weight:400;font-style:normal}
-  @font-face{font-family:"Neo Sans";src:url("fonts/NeoSansStd-Medium.otf") format("opentype");font-weight:500;font-style:normal}
-  @font-face{font-family:"Neo Sans";src:url("fonts/NeoSansStd-Bold.otf") format("opentype");font-weight:700;font-style:normal}
-  @font-face{font-family:"Neo Sans";src:url("fonts/NeoSansStd-Black.otf") format("opentype");font-weight:800;font-style:normal}
-  @font-face{font-family:"Neo Sans";src:url("fonts/NeoSansStd-Ultra.otf") format("opentype");font-weight:900;font-style:normal}
-  @font-face{font-family:"Frutiger Next";src:url("fonts/FrutigerNextLT-Regular.otf") format("opentype");font-weight:400;font-style:normal}
-  @font-face{font-family:"Frutiger Next";src:url("fonts/FrutigerNextLT-Medium.otf") format("opentype");font-weight:500;font-style:normal}
-  @font-face{font-family:"Frutiger Next";src:url("fonts/FrutigerNextLT-Bold.otf") format("opentype");font-weight:700;font-style:normal}
-  @font-face{font-family:"Frutiger Next";src:url("fonts/FrutigerNextLT-Heavy.otf") format("opentype");font-weight:800;font-style:normal}
+  @font-face{font-family:"Head";src:url("fonts/Interstate-Regular.otf") format("opentype");font-weight:400}
+  @font-face{font-family:"Head";src:url("fonts/Interstate-Regular.otf") format("opentype");font-weight:500}
+  @font-face{font-family:"Head";src:url("fonts/Interstate-Bold.otf") format("opentype");font-weight:700}
+  @font-face{font-family:"Head";src:url("fonts/Interstate-Black.otf") format("opentype");font-weight:800}
+  @font-face{font-family:"Head";src:url("fonts/Interstate-UltraBlack.otf") format("opentype");font-weight:900}
+  @font-face{font-family:"Body";src:url("fonts/HelveticaNeueLTStd-Roman.otf") format("opentype");font-weight:400}
+  @font-face{font-family:"Body";src:url("fonts/HelveticaNeueLTStd-Md.otf") format("opentype");font-weight:500}
+  @font-face{font-family:"Body";src:url("fonts/HelveticaNeueLTStd-Bd.otf") format("opentype");font-weight:700}
+  @font-face{font-family:"Body";src:url("fonts/HelveticaNeueLTStd-Hv.otf") format("opentype");font-weight:800}
   @page { size: 297mm 420mm; margin: 0; }
   :root{
     --navy:#0a2a6b; --blue:#1565d8; --cyan:#17a2d8; --green:#18a058; --purple:#6d28d9;
@@ -20,7 +20,7 @@
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{width:297mm;height:420mm;background:#fff}
-  body{font-family:"Frutiger Next",Inter,Arial,sans-serif;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{font-family:"Body",Inter,Arial,sans-serif;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .poster{position:relative;width:297mm;height:420mm;overflow:hidden;display:flex;flex-direction:column;background:#fff}
 
   /* ---------- header ---------- */
@@ -30,12 +30,12 @@
        background-image:radial-gradient(#fff 1.1px,transparent 1.2px);background-size:6mm 6mm}
   .brand{position:relative;z-index:1;display:flex;align-items:center;gap:4mm}
   .brand img{width:13mm;height:auto;background:#fff;border-radius:3mm;padding:1.4mm}
-  .brand b{font-family:"Neo Sans","Frutiger Next",sans-serif;font-weight:800;font-size:8.5mm;letter-spacing:.6mm}
+  .brand b{font-family:"Head","Body",sans-serif;font-weight:800;font-size:8.5mm;letter-spacing:.6mm}
   .brand span{display:block;font-size:3.6mm;font-weight:500;opacity:.85;letter-spacing:.3mm}
-  .brand .pill{font-family:"Neo Sans",sans-serif;margin-left:auto;font-size:3.4mm;font-weight:700;letter-spacing:.5mm;text-transform:uppercase;
+  .brand .pill{font-family:"Head",sans-serif;margin-left:auto;font-size:3.4mm;font-weight:700;letter-spacing:.5mm;text-transform:uppercase;
        border:.35mm solid rgba(255,255,255,.6);border-radius:20mm;padding:1.8mm 4.5mm}
-  h1{position:relative;z-index:1;margin-top:8mm;font-family:"Neo Sans","Frutiger Next",sans-serif;font-weight:900;
-     font-size:17mm;line-height:1.02;letter-spacing:-.2mm}
+  h1{position:relative;z-index:1;margin-top:8mm;font-family:"Head","Body",sans-serif;font-weight:800;
+     font-size:17mm;line-height:1.02;letter-spacing:0}
   h1 em{font-style:normal;background:linear-gradient(90deg,#9ef0c4,#8fd8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
   .lede{position:relative;z-index:1;margin-top:5mm;font-size:5.2mm;line-height:1.4;max-width:220mm;opacity:.95;font-weight:500}
 
@@ -46,24 +46,24 @@
          background:linear-gradient(135deg,var(--blue),var(--cyan) 35%,var(--green) 60%,var(--purple))}
   .frame .inner{width:100%;height:100%;background:#fff;border-radius:5.5mm;display:flex;align-items:center;justify-content:center}
   .qr{width:100%;height:100%;display:block}
-  .scan{font-family:"Neo Sans",sans-serif;display:inline-flex;align-items:center;gap:3mm;margin-top:4mm;padding:2.8mm 7mm;border-radius:20mm;
+  .scan{font-family:"Head",sans-serif;display:inline-flex;align-items:center;gap:3mm;margin-top:4mm;padding:2.8mm 7mm;border-radius:20mm;
         background:var(--navy);color:#fff;font-weight:800;font-size:6.2mm;letter-spacing:.2mm}
   .scan svg{width:7mm;height:7mm}
-  .url{margin-top:4mm;font-family:"Neo Sans",sans-serif;font-size:4.7mm;color:var(--muted)}
+  .url{margin-top:4mm;font-family:"Head",sans-serif;font-size:4.7mm;color:var(--muted)}
   .url b{color:var(--blue);font-weight:700}
 
   /* ---------- body ---------- */
   .body{padding:7mm 18mm 6mm;flex:1;display:flex;flex-direction:column;gap:5mm}
-  .label{font-family:"Neo Sans",sans-serif;font-size:3.6mm;font-weight:800;letter-spacing:.6mm;text-transform:uppercase;color:var(--blue);margin-bottom:2.6mm}
+  .label{font-family:"Head",sans-serif;font-size:3.6mm;font-weight:800;letter-spacing:.6mm;text-transform:uppercase;color:var(--blue);margin-bottom:2.6mm}
 
   .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm}
   .step{position:relative;border:.3mm solid var(--line);border-radius:5mm;padding:4.5mm 5mm;background:#f7f9fd}
-  .step .num{position:absolute;top:4.5mm;right:5mm;font-family:"Neo Sans","Frutiger Next",sans-serif;font-weight:900;font-size:11mm;line-height:1;
+  .step .num{position:absolute;top:4.5mm;right:5mm;font-family:"Head","Body",sans-serif;font-weight:900;font-size:11mm;line-height:1;
              color:transparent;-webkit-text-stroke:.35mm #c9d4ea}
   .step .ic{float:left;width:10mm;height:10mm;border-radius:3mm;display:flex;align-items:center;justify-content:center;color:#fff;margin:0 3mm 1.5mm 0}
   .step:nth-child(1) .ic{background:var(--blue)} .step:nth-child(2) .ic{background:var(--green)} .step:nth-child(3) .ic{background:var(--purple)}
   .step .ic svg{width:6.5mm;height:6.5mm}
-  .step h3{font-family:"Neo Sans",sans-serif;font-size:5.4mm;font-weight:800;line-height:10mm;margin-bottom:1.5mm}
+  .step h3{font-family:"Head",sans-serif;font-size:5.4mm;font-weight:800;line-height:10mm;margin-bottom:1.5mm}
   .step p{clear:both}
   .step p{font-size:3.75mm;line-height:1.45;color:var(--muted)}
 
@@ -90,7 +90,7 @@
   .foot svg{flex:none;width:8mm;height:8mm;color:var(--green)}
   .foot p{font-size:3.7mm;line-height:1.45;color:var(--ink)}
   .foot .r{margin-left:auto;text-align:right;font-size:3.4mm;color:var(--muted);white-space:nowrap}
-  .foot .r b{font-family:"Neo Sans",sans-serif;display:block;color:var(--navy);font-size:4mm}
+  .foot .r b{font-family:"Head",sans-serif;display:block;color:var(--navy);font-size:4mm}
   .bar{height:3mm;background:linear-gradient(90deg,var(--blue),var(--cyan),var(--green),var(--purple))}
 </style>
 </head>
